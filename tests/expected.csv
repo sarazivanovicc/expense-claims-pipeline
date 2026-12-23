@@ -1,0 +1,41 @@
+id,category,amount_eur,decision,note
+1,meal,22.00,REJECTED,only alcohol
+2,software,480.00,MANUAL_REVIEW,over 200 EUR
+3,accommodation,110.00,APPROVED,
+4,meal,60.00,APPROVED,named client
+5,services,150.00,APPROVED,room rental is not accommodation
+6,meal,25.00,APPROVED,
+7,software,80.00,APPROVED,vendor name suggests travel
+8,meal,18.00,MANUAL_REVIEW,same receipt as 23
+9,meal,95.00,REJECTED,over the client meal limit
+10,equipment,90.00,REJECTED,games claimed as a headset
+11,services,60.00,MANUAL_REVIEW,purpose is not stated
+12,equipment,200.00,APPROVED,exactly at the limit
+13,transport,10.00,REJECTED,claimed 30 EUR
+14,software,49.00,APPROVED,
+15,equipment,-20.00,MANUAL_REVIEW,credit note
+16,accommodation,115.00,APPROVED,
+17,accommodation,140.00,APPROVED,room is 110 EUR and the rest is dinner and parking
+18,equipment,450.00,MANUAL_REVIEW,over 200 EUR
+19,meal,24.80,APPROVED,
+20,transport,14.00,APPROVED,typing errors in the description
+21,services,40.00,MANUAL_REVIEW,same receipt as 25
+22,accommodation,300.00,REJECTED,150 EUR per night
+23,meal,18.00,MANUAL_REVIEW,same receipt as 8
+24,transport,9.00,APPROVED,
+25,services,40.00,MANUAL_REVIEW,same receipt as 21
+26,services,150.00,APPROVED,course costs more than the book
+27,services,100.00,APPROVED,
+28,meal,40.00,REJECTED,over 30 EUR without a client
+29,other,45.00,MANUAL_REVIEW,items cannot be identified
+30,equipment,530.00,MANUAL_REVIEW,over 200 EUR in total
+31,services,35.00,APPROVED,
+32,transport,12.00,APPROVED,
+33,transport,12.00,MANUAL_REVIEW,taxi on Saturday at 03:10
+34,equipment,150.00,APPROVED,
+35,software,-12.00,MANUAL_REVIEW,credit note
+36,services,120.00,APPROVED,vendor is a car dealership
+37,transport,59.90,APPROVED,
+38,software,12.00,APPROVED,
+39,transport,30.00,APPROVED,
+40,meal,6.00,APPROVED,

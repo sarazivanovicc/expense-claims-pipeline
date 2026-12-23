@@ -82,7 +82,7 @@ def build_result(claim, facts, problem, duplicates, policy):
         category = "other"
         amount = rules.claimed_amount(claim)
         decision, reasoning = rules.manual_review([(
-            f"{problem}, so the category is not known and the amount is copied from the claim",
+            f"{problem}, so {rules.NOT_ANALYSED}",
             "the whole document by hand",
         )] + rules.duplicate_problems(duplicates))
     return {
