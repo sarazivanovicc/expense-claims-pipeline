@@ -58,7 +58,9 @@ How to fill in the fields:
   "client" alone is not a name.
 - business_purpose:
   clear = the description gives a plausible work reason and the document fits it. An ordinary
-  workday lunch, a business trip, a work tool or a work service is clear. Do not demand more detail.
+  workday lunch, a business trip, a work tool, a work service or a
+  ride to a work meeting is clear. Do not demand more detail: spelling mistakes do not matter, and
+  a client's name is needed only for client meals, which other code checks.
   unclear = the description or the items are too vague to know what was bought or why.
   suspicious = the document gives a concrete reason to doubt the description, such as different
   items than described, or a time of day at which the stated activity is implausible.

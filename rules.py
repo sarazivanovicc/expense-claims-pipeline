@@ -175,7 +175,8 @@ def decide(claim, facts, duplicates, policy):
     purchases = round(sum(totals.get(category, 0) for category in PURCHASES), 2)
     if any(category in totals for category in PURCHASES):
         limit = limits["auto_approve_purchases"]
-        cost = f"Equipment, software and services cost {purchases:.2f} EUR"
+        names = ", ".join(category for category in PURCHASES if category in totals)
+        cost = f"The total for {names} is {purchases:.2f} EUR"
         if purchases > limit:
             unclear.append((
                 f"{cost}, over the {limit} EUR limit for automatic approval",
@@ -187,7 +188,7 @@ def decide(claim, facts, duplicates, policy):
     if "other" in totals:
         unclear.append((
             f"The policy has no rule for some of the items ({totals['other']:.2f} EUR)",
-            "whether they can be reimbursed",
+            "whether these items can be reimbursed",
         ))
 
     # Business purpose. Only public transport is approved without it.
@@ -196,7 +197,7 @@ def decide(claim, facts, duplicates, policy):
     elif facts["business_purpose"] != "clear":
         unclear.append((
             f"The business purpose is {facts['business_purpose']}: {facts['purpose_reason'].strip().rstrip('.')}",
-            "with the employee what the expense was for",
+            "what the expense was for by asking the employee",
         ))
     else:
         passed.append("The business purpose is clear")
