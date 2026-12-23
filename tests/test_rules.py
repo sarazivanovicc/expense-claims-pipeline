@@ -10,7 +10,7 @@ POLICY = json.loads((Path(__file__).parent.parent / "data" / "policy.json").read
 def item(category, amount, **changes):
     return {
         "description": f"Some {category}", "amount": amount, "category": category,
-        "is_alcohol": False, "is_personal": False, "nights": 0, **changes,
+        "is_alcohol": False, "is_personal": False, "nights": 0, "transport_type": "none", **changes,
     }
 
 
@@ -18,7 +18,7 @@ def facts(*items, **changes):
     return {
         "vendor": "Shop", "document_number": "1/2026", "currency": "EUR",
         "total": round(sum(i["amount"] for i in items), 2), "is_credit_note": False,
-        "line_items": list(items), "transport_type": "none", "client_name": "",
+        "line_items": list(items), "client_name": "",
         "purpose_reason": "It fits.", "business_purpose": "clear", **changes,
     }
 
@@ -64,15 +64,15 @@ class DecideTest(unittest.TestCase):
         self.check("REJECTED", facts(item("equipment", 10, is_personal=True), business_purpose="suspicious"))
 
     def test_transport(self):
-        self.check("APPROVED", facts(item("transport", 30), transport_type="public", business_purpose="unclear"))
-        self.check("APPROVED", facts(item("transport", 12), transport_type="taxi"))
-        self.check("MANUAL_REVIEW", facts(item("transport", 12), transport_type="taxi", business_purpose="suspicious"))
+        self.check("APPROVED", facts(item("transport", 30, transport_type="public"), business_purpose="unclear"))
+        self.check("APPROVED", facts(item("transport", 12, transport_type="taxi")))
+        self.check("MANUAL_REVIEW", facts(item("transport", 12, transport_type="taxi"), business_purpose="suspicious"))
 
     def test_unclear_purpose(self):
         self.check("MANUAL_REVIEW", facts(item("services", 60), business_purpose="unclear"))
 
     def test_amount_must_match(self):
-        self.check("REJECTED", facts(item("transport", 10), transport_type="public"), claimed=30)
+        self.check("REJECTED", facts(item("transport", 10, transport_type="public")), claimed=30)
 
     def test_duplicate_goes_to_review_and_keeps_other_problems(self):
         reasoning = self.check("MANUAL_REVIEW", facts(item("meal", 40)), duplicates=["7"])
@@ -87,8 +87,44 @@ class DecideTest(unittest.TestCase):
         self.check("MANUAL_REVIEW", facts(item("meal", 10), currency="USD"))
         self.check("MANUAL_REVIEW", facts(item("meal", 10), total=15))
 
-    def test_other_category_has_no_rule(self):
+    def test_other_items_have_no_rule(self):
         self.check("MANUAL_REVIEW", facts(item("other", 10)))
+        self.check("MANUAL_REVIEW", facts(item("equipment", 60), item("other", 50)))
+
+    def test_client_name_is_compared_by_words(self):
+        self.check("REJECTED", facts(item("meal", 60), client_name="client"), "Lunch with client")
+        self.check("APPROVED", facts(item("meal", 60), client_name="Beta Ltd."), "Lunch with client, Beta Ltd")
+
+    def test_room_supplement_without_nights(self):
+        self.check("MANUAL_REVIEW", facts(item("accommodation", 120, nights=1), item("accommodation", 60)))
+
+    def test_meals_on_a_longer_stay(self):
+        self.check("MANUAL_REVIEW", facts(item("accommodation", 200, nights=2), item("meal", 20), item("meal", 20)))
+
+    def test_bus_and_taxi_on_one_document(self):
+        bus = item("transport", 5, transport_type="public")
+        taxi = item("transport", 50, transport_type="taxi")
+        self.check("MANUAL_REVIEW", facts(bus, taxi, business_purpose="unclear"))
+
+    def test_public_transport_does_not_claim_a_clear_purpose(self):
+        reasoning = self.check(
+            "APPROVED", facts(item("transport", 5, transport_type="public"), business_purpose="suspicious"))
+        self.assertNotIn("purpose", reasoning)
+
+    def test_duplicate_is_reported_with_other_doubts(self):
+        for document in (
+            facts(item("equipment", 450), business_purpose="suspicious"),
+            facts(item("meal", 10), currency="USD"),
+            facts(item("meal", 10), total=15),
+        ):
+            reasoning = self.check("MANUAL_REVIEW", document, duplicates=["7"])
+            self.assertIn("claim 7", reasoning)
+        reasoning = self.check("MANUAL_REVIEW", facts(item("equipment", 450)), duplicates=["7"])
+        self.assertIn("over the 200 EUR limit", reasoning)
+
+    def test_claimed_amount_is_not_a_number(self):
+        for amount in ("", "1,200.00", "nan"):
+            self.check("MANUAL_REVIEW", facts(item("meal", 10)), claimed=amount)
 
 
 class DocumentTest(unittest.TestCase):

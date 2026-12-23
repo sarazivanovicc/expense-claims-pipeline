@@ -4,11 +4,35 @@ REJECTED       a rule is certainly broken
 MANUAL_REVIEW  the policy asks for it, or the facts are not clear enough to decide
 APPROVED       everything else
 """
+import math
+import re
+
 APPROVED = "APPROVED"
 REJECTED = "REJECTED"
 MANUAL_REVIEW = "MANUAL_REVIEW"
 
 PURCHASES = ("equipment", "software", "services")
+NOT_A_CLIENT_NAME = {"a", "the", "our", "client", "clients", "customer", "customers"}
+
+
+def is_eur(facts):
+    return facts["currency"].strip().upper() in ("EUR", "€")
+
+
+def claimed_amount(claim):
+    """The amount from the claim, or None if it is not a number."""
+    try:
+        amount = float(claim["amount_eur"])
+    except (TypeError, ValueError):
+        return None
+    return amount if math.isfinite(amount) else None
+
+
+def names_client(client, description):
+    """True if the description really contains this name, ignoring case and punctuation."""
+    name = re.findall(r"\w+", client.lower())
+    words = re.findall(r"\w+", description.lower())
+    return bool(set(name) - NOT_A_CLIENT_NAME) and f" {' '.join(name)} " in f" {' '.join(words)} "
 
 
 def totals_by_category(facts):
@@ -49,9 +73,23 @@ def find_duplicates(documents):
     return duplicates
 
 
+def duplicate_problems(duplicates):
+    if not duplicates:
+        return []
+    return [(
+        f"The same document was also submitted in claim {', '.join(duplicates)}",
+        "which of these claims is valid, so it is paid only once",
+    )]
+
+
+def join_sentences(parts):
+    """Join parts into one sentence: only the first one keeps its capital letter."""
+    return "; ".join(part if index == 0 else part[0].lower() + part[1:] for index, part in enumerate(parts))
+
+
 def manual_review(problems):
     """problems: list of (what is wrong, what the reviewer should check)"""
-    wrong = "; ".join(problem for problem, _ in problems)
+    wrong = join_sentences([problem for problem, _ in problems])
     checks = " and ".join(check for _, check in problems if check)
     return MANUAL_REVIEW, f"{wrong}. The reviewer should check {checks}."
 
@@ -59,108 +97,114 @@ def manual_review(problems):
 def decide(claim, facts, duplicates, policy):
     """Return (decision, reasoning) for one claim."""
     limits = policy["limits"]
+    items = facts["line_items"]
     totals = totals_by_category(facts)
-    total = facts["total"]
-    claimed = float(claim["amount_eur"])
+    total = round(facts["total"], 2)
+    claimed = claimed_amount(claim)
 
-    # 1. The facts themselves cannot be trusted or compared.
-    if facts["currency"].strip().upper() != "EUR":
-        return manual_review([(
-            f"The document is in {facts['currency'] or 'an unknown currency'}, so the EUR amount is not confirmed",
-            "the exchange rate and the amount in EUR",
-        )])
-    items_total = round(sum(item["amount"] for item in facts["line_items"]), 2)
-    if items_total != round(total, 2):
-        return manual_review([(
-            f"The line items add up to {items_total:.2f} EUR but the document total is {total:.2f} EUR",
-            "the amounts on the document",
-        )])
+    must_review = []  # goes to a person, whatever else is true
+    broken = []       # rules that are certainly broken
+    unclear = []      # not enough information to decide
+    passed = []       # facts that support an approval
 
-    # 2. The policy sends these to a person, whatever else is true.
-    must_review = []
+    # Duplicates and credit notes always go to a person.
+    must_review += duplicate_problems(duplicates)
     if facts["is_credit_note"] or total < 0:
         must_review.append((
             f"This is a credit note for {total:.2f} EUR",
             "which earlier expense it refers to and whether that was reimbursed",
         ))
-    if duplicates:
-        others = ", ".join(duplicates)
-        must_review.append((
-            f"The same document ({facts['document_number']}) was also submitted in claim {others}",
-            "which of these claims is valid, so it is paid only once",
-        ))
 
-    # 3. Rules that are certainly broken, and facts that support an approval.
-    broken = []
-    passed = []
-    if round(claimed - total, 2) != 0:
+    # Without reliable EUR amounts the limits below cannot be checked.
+    if not is_eur(facts):
+        return manual_review(must_review + [(
+            f"The document is in {facts['currency'] or 'an unknown currency'}, so the amount is copied from the claim",
+            "the exchange rate and the amount in EUR",
+        )])
+    items_total = round(sum(item["amount"] for item in items), 2)
+    if items_total != total:
+        return manual_review(must_review + [(
+            f"The line items add up to {items_total:.2f} EUR but the document total is {total:.2f} EUR",
+            "the amounts on the document",
+        )])
+
+    # The claim must match the document.
+    if claimed is None:
+        must_review.append(("The claimed amount is missing or is not a number", "the amount in the claim"))
+    elif round(claimed, 2) != total:
         broken.append(f"The claimed amount is {claimed:.2f} EUR but the document total is {total:.2f} EUR")
 
-    alcohol = [item["description"] for item in facts["line_items"] if item["is_alcohol"]]
+    # Items that are never reimbursed.
+    alcohol = [item["description"] for item in items if item["is_alcohol"]]
     if alcohol:
         broken.append(f"Alcohol is not reimbursed ({', '.join(alcohol)})")
-    personal = [item["description"] for item in facts["line_items"] if item["is_personal"]]
+    personal = [item["description"] for item in items if item["is_personal"]]
     if personal:
         broken.append(f"Personal expenses are not reimbursed ({', '.join(personal)})")
 
+    # Limits by category.
     if "meal" in totals:
         client = facts["client_name"].strip()
-        # The higher limit needs a client name that the employee really wrote.
-        has_client = bool(client) and client.lower() in claim["description"].lower()
+        has_client = names_client(client, claim["description"])
         limit = limits["client_meal"] if has_client else limits["meal"]
-        label = f"Meal with client {client}" if has_client else "Meal without a named client"
-        if totals["meal"] > limit:
-            broken.append(f"{label} costs {totals['meal']:.2f} EUR, over the {limit} EUR limit")
+        cost = f"{f'Meal with client {client}' if has_client else 'Meal'} costs {totals['meal']:.2f} EUR"
+        if totals["meal"] <= limit:
+            passed.append(f"{cost}, within the {limit} EUR limit")
+        elif sum(item["nights"] for item in items) >= 2:
+            unclear.append((
+                f"{cost} in total, over the {limit} EUR limit, but the stay covers several days",
+                "whether each meal is within the limit",
+            ))
         else:
-            passed.append(f"{label} costs {totals['meal']:.2f} EUR, within the {limit} EUR limit")
+            broken.append(f"{cost}, over the {limit} EUR limit")
 
-    # 4. Not clear enough to decide.
-    unclear = []
     if "accommodation" in totals:
         limit = limits["accommodation_per_night"]
-        prices = [
-            item["amount"] / item["nights"]
-            for item in facts["line_items"]
-            if item["category"] == "accommodation" and item["nights"] > 0
-        ]
-        if not prices:
-            unclear.append(("The number of nights is not known", "how many nights the stay covers"))
-        elif round(max(prices), 2) > limit:
-            broken.append(f"Accommodation costs {max(prices):.2f} EUR per night, over the {limit} EUR limit")
+        stays = [item for item in items if item["category"] == "accommodation"]
+        price = max((item["amount"] / item["nights"] for item in stays if item["nights"] > 0), default=0)
+        if round(price, 2) > limit:
+            broken.append(f"Accommodation costs {price:.2f} EUR per night, over the {limit} EUR limit")
+        elif any(item["nights"] <= 0 for item in stays):
+            unclear.append((
+                "The number of nights is not stated for every accommodation item",
+                "the full price per night",
+            ))
         else:
-            passed.append(f"Accommodation costs {max(prices):.2f} EUR per night, within the {limit} EUR limit")
+            passed.append(f"Accommodation costs {price:.2f} EUR per night, within the {limit} EUR limit")
 
     purchases = round(sum(totals.get(category, 0) for category in PURCHASES), 2)
-    if purchases > limits["auto_approve_purchases"]:
-        unclear.append((
-            f"Equipment, software and services cost {purchases:.2f} EUR, "
-            f"over the {limits['auto_approve_purchases']} EUR limit for automatic approval",
-            "whether this purchase was needed and agreed in advance",
-        ))
-    elif purchases:
-        passed.append(
-            f"Equipment, software and services cost {purchases:.2f} EUR, "
-            f"within the {limits['auto_approve_purchases']} EUR limit"
-        )
+    if any(category in totals for category in PURCHASES):
+        limit = limits["auto_approve_purchases"]
+        cost = f"Equipment, software and services cost {purchases:.2f} EUR"
+        if purchases > limit:
+            unclear.append((
+                f"{cost}, over the {limit} EUR limit for automatic approval",
+                "whether this purchase was needed and agreed in advance",
+            ))
+        else:
+            passed.append(f"{cost}, within the {limit} EUR limit")
 
-    only_public_transport = facts["transport_type"] == "public" and set(totals) == {"transport"}
-    if only_public_transport:
+    if "other" in totals:
+        unclear.append((
+            f"The policy has no rule for some of the items ({totals['other']:.2f} EUR)",
+            "whether they can be reimbursed",
+        ))
+
+    # Business purpose. Only public transport is approved without it.
+    if all(item["transport_type"] == "public" for item in items) and set(totals) == {"transport"}:
         passed.append("Public transport is always approved")
     elif facts["business_purpose"] != "clear":
         unclear.append((
             f"The business purpose is {facts['business_purpose']}: {facts['purpose_reason'].strip().rstrip('.')}",
             "with the employee what the expense was for",
         ))
-    elif "transport" in totals:
-        passed.append("Transport is for business")
-
-    if main_category(facts) == "other":
-        unclear.append(("The policy has no rule for this type of expense", "whether it can be reimbursed"))
+    else:
+        passed.append("The business purpose is clear")
 
     if must_review:
-        return manual_review(must_review + [(problem, "") for problem in broken])
+        return manual_review(must_review + unclear + [(problem, "") for problem in broken])
     if broken:
-        return REJECTED, "; ".join(broken) + "."
+        return REJECTED, join_sentences(broken) + "."
     if unclear:
         return manual_review(unclear)
-    return APPROVED, "; ".join(passed) + ". The amount matches the document and the business purpose is clear."
+    return APPROVED, join_sentences(passed) + ". The claimed amount matches the document."
