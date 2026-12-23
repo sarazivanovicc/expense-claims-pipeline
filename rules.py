@@ -12,6 +12,7 @@ REJECTED = "REJECTED"
 MANUAL_REVIEW = "MANUAL_REVIEW"
 
 PURCHASES = ("equipment", "software", "services")
+NOT_ANALYSED = "the category is not known and the amount is copied from the claim"
 NOT_A_CLIENT_NAME = {"a", "the", "our", "client", "clients", "customer", "customers"}
 
 
@@ -147,7 +148,7 @@ def decide(claim, facts, duplicates, policy):
         client = facts["client_name"].strip()
         has_client = names_client(client, claim["description"])
         limit = limits["client_meal"] if has_client else limits["meal"]
-        cost = f"{f'Meal with client {client}' if has_client else 'Meal'} costs {totals['meal']:.2f} EUR"
+        cost = f"{f'Meal with client {client}' if has_client else 'Meal without a named client'} costs {totals['meal']:.2f} EUR"
         if totals["meal"] <= limit:
             passed.append(f"{cost}, within the {limit} EUR limit")
         elif sum(item["nights"] for item in items) >= 2:

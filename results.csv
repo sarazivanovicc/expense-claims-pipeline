@@ -4,7 +4,7 @@ id,category,amount_eur,decision,reasoning
 3,accommodation,110.00,APPROVED,"Accommodation costs 110.00 EUR per night, within the 120 EUR limit; the business purpose is clear. The claimed amount matches the document."
 4,meal,60.00,APPROVED,"Meal with client Omega Ltd costs 60.00 EUR, within the 80 EUR limit; the business purpose is clear. The claimed amount matches the document."
 5,services,150.00,APPROVED,"The total for services is 150.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
-6,meal,25.00,APPROVED,"Meal costs 25.00 EUR, within the 30 EUR limit; the business purpose is clear. The claimed amount matches the document."
+6,meal,25.00,APPROVED,"Meal without a named client costs 25.00 EUR, within the 30 EUR limit; the business purpose is clear. The claimed amount matches the document."
 7,software,80.00,APPROVED,"The total for software is 80.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
 8,meal,18.00,MANUAL_REVIEW,"The same document was also submitted in claim 23. The reviewer should check which of these claims is valid, so it is paid only once."
 9,meal,95.00,REJECTED,"Meal with client Delta Ltd costs 95.00 EUR, over the 80 EUR limit."
@@ -15,7 +15,7 @@ id,category,amount_eur,decision,reasoning
 14,software,49.00,APPROVED,"The total for software is 49.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
 15,equipment,-20.00,MANUAL_REVIEW,This is a credit note for -20.00 EUR. The reviewer should check which earlier expense it refers to and whether that was reimbursed.
 16,accommodation,115.00,APPROVED,"Accommodation costs 115.00 EUR per night, within the 120 EUR limit; the business purpose is clear. The claimed amount matches the document."
-17,accommodation,140.00,APPROVED,"Meal costs 20.00 EUR, within the 30 EUR limit; accommodation costs 110.00 EUR per night, within the 120 EUR limit; the business purpose is clear. The claimed amount matches the document."
+17,accommodation,140.00,APPROVED,"Meal without a named client costs 20.00 EUR, within the 30 EUR limit; accommodation costs 110.00 EUR per night, within the 120 EUR limit; the business purpose is clear. The claimed amount matches the document."
 18,equipment,450.00,MANUAL_REVIEW,"The total for equipment is 450.00 EUR, over the 200 EUR limit for automatic approval. The reviewer should check whether this purchase was needed and agreed in advance."
 19,meal,24.80,APPROVED,"Meal with client Muller GmbH costs 24.80 EUR, within the 80 EUR limit; the business purpose is clear. The claimed amount matches the document."
 20,transport,14.00,APPROVED,The business purpose is clear. The claimed amount matches the document.
@@ -26,7 +26,7 @@ id,category,amount_eur,decision,reasoning
 25,services,40.00,MANUAL_REVIEW,"The same document was also submitted in claim 21. The reviewer should check which of these claims is valid, so it is paid only once."
 26,services,150.00,APPROVED,"The total for services is 150.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
 27,services,100.00,APPROVED,"The total for services is 100.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
-28,meal,40.00,REJECTED,"Meal costs 40.00 EUR, over the 30 EUR limit."
+28,meal,40.00,REJECTED,"Meal without a named client costs 40.00 EUR, over the 30 EUR limit."
 29,other,45.00,MANUAL_REVIEW,The policy has no rule for some of the items (45.00 EUR); the business purpose is unclear: The employee description is too vague to determine what was bought or why. The reviewer should check whether these items can be reimbursed and what the expense was for by asking the employee.
 30,equipment,530.00,MANUAL_REVIEW,"The total for equipment, software, services is 530.00 EUR, over the 200 EUR limit for automatic approval. The reviewer should check whether this purchase was needed and agreed in advance."
 31,services,35.00,APPROVED,"The total for services is 35.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
@@ -38,4 +38,4 @@ id,category,amount_eur,decision,reasoning
 37,transport,59.90,APPROVED,Public transport is always approved. The claimed amount matches the document.
 38,software,12.00,APPROVED,"The total for software is 12.00 EUR, within the 200 EUR limit; the business purpose is clear. The claimed amount matches the document."
 39,transport,30.00,APPROVED,Public transport is always approved. The claimed amount matches the document.
-40,meal,6.00,APPROVED,"Meal costs 6.00 EUR, within the 30 EUR limit; the business purpose is clear. The claimed amount matches the document."
+40,meal,6.00,APPROVED,"Meal without a named client costs 6.00 EUR, within the 30 EUR limit; the business purpose is clear. The claimed amount matches the document."
