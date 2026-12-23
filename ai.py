@@ -2,11 +2,15 @@
 
 The model only interprets the document. It never makes the final decision.
 """
+import hashlib
+import http.client
 import json
+import math
 import os
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = "gemini-flash-lite-latest"
@@ -14,12 +18,18 @@ TIMEOUT_SECONDS = 60
 SECONDS_BETWEEN_REQUESTS = 4.5  # about 13 per minute, the free tier allows about 15
 RETRY_DELAYS = [5, 10, 20, 40]  # seconds to wait after each failed attempt
 TEMPORARY_ERRORS = {429, 500, 502, 503, 504}
+CACHE_DIR = Path(__file__).parent / "cache"
 
 _last_request = float("-inf")
 
 
 class AIError(Exception):
     """The model could not give a usable answer."""
+
+
+class AIServiceError(AIError):
+    """The service itself failed, so the next claims will probably fail too."""
+
 
 PROMPT = """You analyse one employee expense document for an accounting team.
 Extract facts and interpret them. Do not approve or reject anything, other code does that.
@@ -42,7 +52,8 @@ How to fill in the fields:
 - is_alcohol: true for any alcoholic drink, whatever its local name.
 - is_personal: true if the item is clearly for private use (for example entertainment or games).
 - nights: nights covered by an accommodation line, otherwise 0.
-- transport_type: public (bus, train, city transport), taxi, other, or none.
+- transport_type of a line item: public (bus, train, city transport), taxi, other, or none if it is
+  not transport.
 - client_name: the client named in the employee's description, or an empty string. The word
   "client" alone is not a name.
 - business_purpose:
@@ -76,6 +87,7 @@ def build_schema(categories):
         "is_alcohol": boolean,
         "is_personal": boolean,
         "nights": {"type": "integer"},
+        "transport_type": {"type": "string", "enum": ["none", "public", "taxi", "other"]},
     }
     fields = {
         "vendor": text,
@@ -87,7 +99,6 @@ def build_schema(categories):
             "type": "array",
             "items": {"type": "object", "properties": item, "required": list(item)},
         },
-        "transport_type": {"type": "string", "enum": ["none", "public", "taxi", "other"]},
         "client_name": text,
         "purpose_reason": text,
         "business_purpose": {"type": "string", "enum": ["clear", "unclear", "suspicious"]},
@@ -111,11 +122,14 @@ def build_request(description, document, policy):
     }
 
 
+def model_name():
+    return os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
+
+
 def call_gemini(body):
     """Send one request and return the model's answer as text."""
-    model = os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
     request = urllib.request.Request(
-        API_URL.format(model=model),
+        API_URL.format(model=model_name()),
         data=json.dumps(body).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
@@ -134,6 +148,13 @@ def wait_for_turn():
     _last_request = time.monotonic()
 
 
+def error_message(error):
+    try:
+        return json.load(error)["error"]["message"]
+    except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
+        return error.reason
+
+
 def call_with_retry(body):
     for delay in RETRY_DELAYS + [None]:
         wait_for_turn()
@@ -142,14 +163,68 @@ def call_with_retry(body):
         except urllib.error.HTTPError as error:
             problem = f"HTTP {error.code}"
             if error.code not in TEMPORARY_ERRORS:
-                raise AIError(problem) from error
-        except OSError as error:  # no connection or timeout
+                raise AIServiceError(f"{problem}: {error_message(error)}") from error
+        except (OSError, http.client.HTTPException) as error:  # no connection or timeout
             problem = type(error).__name__
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            raise AIError("the model returned no answer") from error
         if delay is None:
-            raise AIError(f"{problem} after {len(RETRY_DELAYS) + 1} attempts")
+            raise AIServiceError(f"{problem} after {len(RETRY_DELAYS) + 1} attempts")
         print(f"     {problem}, trying again in {delay} s")
         time.sleep(delay)
 
 
+def matches_schema(value, schema):
+    """Check the small part of JSON Schema that build_schema uses."""
+    kind = schema["type"]
+    if kind == "object":
+        return isinstance(value, dict) and all(
+            name in value and matches_schema(value[name], field)
+            for name, field in schema["properties"].items()
+        )
+    if kind == "array":
+        return isinstance(value, list) and bool(value) and all(
+            matches_schema(item, schema["items"]) for item in value
+        )
+    if kind == "boolean":
+        return isinstance(value, bool)
+    if kind in ("number", "integer"):
+        types = int if kind == "integer" else (int, float)
+        return isinstance(value, types) and not isinstance(value, bool) and math.isfinite(value)
+    return isinstance(value, str) and value in schema.get("enum", [value])
+
+
+def cache_file(body):
+    key = hashlib.sha256((model_name() + json.dumps(body, sort_keys=True)).encode("utf-8")).hexdigest()
+    return CACHE_DIR / f"{key}.json"
+
+
+def parse_facts(text, policy):
+    """Return the facts, or None if the text is not valid JSON in the expected shape."""
+    try:
+        facts = json.loads(text)
+    except ValueError:
+        return None
+    return facts if matches_schema(facts, build_schema(policy["categories"])) else None
+
+
+def saved_answer(description, document, policy):
+    """Return facts from an earlier run, or None."""
+    path = cache_file(build_request(description, document, policy))
+    try:
+        return parse_facts(path.read_text(encoding="utf-8"), policy)
+    except (OSError, ValueError):
+        return None
+
+
 def analyse(description, document, policy):
-    return json.loads(call_with_retry(build_request(description, document, policy)))
+    """Ask the model. Return validated facts about the document or raise AIError."""
+    body = build_request(description, document, policy)
+    for _ in range(2):  # one more try if the answer is not usable
+        text = call_with_retry(body)
+        facts = parse_facts(text, policy)
+        if facts:
+            CACHE_DIR.mkdir(exist_ok=True)
+            cache_file(body).write_text(text, encoding="utf-8")
+            return facts
+    raise AIError("the model returned an invalid answer twice")

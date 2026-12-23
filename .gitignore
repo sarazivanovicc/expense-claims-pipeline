@@ -22,3 +22,6 @@ obj/
 .idea/
 .vs/
 .DS_Store
+
+# Saved AI answers
+cache/
