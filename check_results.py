@@ -1,4 +1,4 @@
-"""Compare results.csv with the hand-labelled answers in tests/expected.csv.
+"""Compare results.csv with the expected answers in tests/expected.csv.
 
 Run it after a change of the prompt or the model. Exits with code 1 if anything differs.
 """
