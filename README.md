@@ -78,6 +78,7 @@ The model never sees the claimed amount or the employee's name. It reads the tot
 - HTTP 429, 5xx errors and timeouts are retried up to four times, with growing pauses.
 - An answer that does not match the schema is requested once more.
 - If a PDF cannot be read or the AI still fails, the claim goes to `MANUAL_REVIEW` with a note, and the run continues. The category is then `other` and the amount is copied from the claim.
+- After three failed claims in a row because of the service, the remaining claims without a saved answer go to `MANUAL_REVIEW` without more calls.
 - Valid answers are saved in `cache/`, so a repeated run does not use the daily limit.
 
 ### Assumptions
@@ -88,8 +89,13 @@ The policy leaves some cases open. This is how they are handled:
 - A claimed amount that does not match the document is rejected, because the policy says it must match.
 - A vague description such as "misc" goes to manual review, because the employee may still explain it.
 - All claims that share a document go to review, not only the later one.
-- Limits apply to line items, so a hotel bill with dinner and parking is not treated as one expensive night.
+- Limits apply to each category on the document, not to the whole total, so a hotel bill with dinner and parking is not treated as one expensive night.
 - A document with any alcohol or personal item is rejected as a whole.
+
+### Known limitations
+
+- Every run replaces the output file, even if the AI service was down. `check_results.py` reports claims that were not analysed.
+- The reasoning names the rules that were checked, not every line item.
 
 ## Files
 
