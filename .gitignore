@@ -1,0 +1,24 @@
+# Tajne
+.env
+.env.*
+!.env.example
+
+# Zavisnosti i build
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+target/
+bin/
+obj/
+
+# Lokalni podaci i alati
+*.log
+*.db
+*.sqlite3
+.idea/
+.vs/
+.DS_Store
